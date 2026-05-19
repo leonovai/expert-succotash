@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>N-Back</title>
+
+  <script src="https://unpkg.com/jspsych@8.2.3"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-html-button-response@2.1.0"></script>
+  <link rel="stylesheet" href="https://unpkg.com/jspsych@8.2.3/css/jspsych.css" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f7f7f7;
+      color: #333;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      font-size: 13px;
+      color: #888;
+      background: #fff;
+      border-bottom: 1px solid #e8e8e8;
+      z-index: 1000;
+    }
+
+    #header .title { font-weight: 500; color: #555; }
+    #header .count { font-variant-numeric: tabular-nums; }
+    #header .count strong { color: #333; font-weight: 500; }
+
+    .jspsych-display-element {
+      display: flex !important;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100% !important;
+      height: 100% !important;
+      padding-top: 52px;
+    }
+
+    .jspsych-content-wrapper {
+      width: 100% !important;
+      max-width: 480px;
+      margin: 0 auto;
+      display: flex !important;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Match button - always visible, same size */
+    .match-btn {
+      font-size: 1.3em;
+      padding: 18px 40px;
+      background: #2ecc71;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.1s, transform 0.05s;
+      min-width: 120px;
+    }
+    .match-btn:active { background: #1a8a4a; transform: scale(0.98); }
+    .match-btn.pressed { background: #1a8a4a; transform: scale(0.98); }
+
+    /* Start button */
+    .start-btn {
+      font-size: 1.2em;
+      padding: 14px 36px;
+      background: #1a1a2e;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    /* Letter display */
+    .letter-display {
+      font-size: 6em;
+      font-family: monospace;
+      text-align: center;
+      line-height: 1.2;
+      margin-top: 20px;
+    }
+
+    /* Example grid */
+    .example-grid {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      align-items: flex-start;
+      margin: 16px 0;
+    }
+    .example-cell {
+      text-align: center;
+    }
+    .example-cell .letter-box {
+      font-size: 1.8em;
+      font-family: monospace;
+      width: 52px;
+      height: 60px;
+      line-height: 60px;
+      border-radius: 8px;
+      display: inline-block;
+    }
+    .example-cell .label {
+      font-size: 0.72em;
+      margin-top: 4px;
+      font-weight: 400;
+    }
+    .example-cell.match .letter-box { background: #2ecc71; color: white; }
+    .example-cell.match .label { color: #2ecc71; font-weight: 700; }
+    .example-cell:not(.match) .letter-box { background: #f0f0f0; color: #333; }
+    .example-cell:not(.match) .label { color: #aaa; }
+
+    /* Results */
+    .results {
+      text-align: center;
+      padding: 40px 20px;
+    }
+    .results h2 {
+      font-size: 24px;
+      font-weight: 600;
+      color: #333;
+      margin-bottom: 24px;
+    }
+    .results .score {
+      font-size: 72px;
+      font-weight: 700;
+      color: #2ecc71;
+      margin: 16px 0;
+    }
+    .results .label {
+      font-size: 14px;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .results .details {
+      font-size: 14px;
+      color: #666;
+      margin: 12px 0;
+    }
+    .results .btn {
+      display: inline-block;
+      margin-top: 32px;
+      padding: 12px 36px;
+      background: #1a1a2e;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="header">
+    <div class="title">N-Back</div>
+    <div class="count"><strong id="cur">0</strong> / <span id="tot">0</span></div>
+  </div>
+
+  <script>
+    const N = 2;
+    const LETTERS = "BCDFGHJKLMNPQRST".split("");
+    const TRIALS = 30;
+
+    const jsPsych = initJsPsych({
+      default_iti: 0,
+      on_finish: function() { showResults(); }
+    });
+
+    function generateSequence(n, length) {
+      const seq = [];
+      for (let i = 0; i < n; i++) {
+        seq.push(LETTERS[Math.floor(Math.random() * LETTERS.length)]);
+      }
+      for (let i = n; i < length; i++) {
+        if (Math.random() < 0.33) {
+          seq.push(seq[i - n]);
+        } else {
+          let l;
+          do {
+            l = LETTERS[Math.floor(Math.random() * LETTERS.length)];
+          } while (l === seq[i - n]);
+          seq.push(l);
+        }
+      }
+      return seq;
+    }
+
+    const sequence = generateSequence(N, TRIALS);
+    const targets = sequence.map((l, i) => i >= N && l === sequence[i - N]);
+
+    let trialNum = 0;
+    document.getElementById('tot').textContent = TRIALS;
+
+    // ── Instructions ──────────────────────────────────
+    timeline.push({
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `
+        <div style="font-family:sans-serif;text-align:center;font-size:1em;max-width:360px;margin:0 auto">
+          <strong style="font-size:1.1em">2-Back Task</strong><br><br>
+          Letters appear one at a time. Tap <strong style="color:#2ecc71">MATCH</strong> whenever
+          the current letter is the same as the one shown <strong>2 letters ago</strong>.<br><br>
+          <div class="example-grid">
+            <div class="example-cell"><div class="letter-box">B</div><div class="label">#1</div></div>
+            <div class="example-cell"><div class="letter-box">C</div><div class="label">#2</div></div>
+            <div class="example-cell match"><div class="letter-box">B</div><div class="label">MATCH!</div></div>
+            <div class="example-cell"><div class="letter-box">D</div><div class="label">#4</div></div>
+          </div>
+          <div style="font-size:0.85em;color:#666;margin-bottom:16px">
+            B appears at #1 and again at #3 → tap MATCH on #3.<br>
+            For the first 2 letters there's nothing to compare.
+          </div>
+          Spacebar also works as MATCH.<br><br>
+          ${TRIALS} trials · ~2 minutes
+        </div>`,
+      choices: ["Start"],
+      button_html: () => `<button class="start-btn">Start</button>`,
+    });
+
+    // ── Build trials ──────────────────────────────────
+    for (let i = 0; i < TRIALS; i++) {
+      timeline.push({
+        type: jsPsychHtmlButtonResponse,
+        stimulus: `<div class="letter-display">${sequence[i]}</div>`,
+        choices: ["MATCH"],
+        button_html: () => `<button class="match-btn" ${i < N ? 'disabled' : ''}>MATCH</button>`,
+        trial_duration: 2000,
+        response_ends_trial: false,
+        data: { task: "nback", is_target: targets[i], trial: i },
+        on_load: function() {
+          trialNum++;
+          document.getElementById('cur').textContent = trialNum;
+        }
+      });
+
+      // ITI
+      timeline.push({
+        type: jsPsychHtmlButtonResponse,
+        stimulus: "",
+        choices: [],
+        trial_duration: 400,
+      });
+    }
+
+    jsPsych.run(timeline);
+
+    // ── Spacebar support ───────────────────────────────
+    document.addEventListener("keydown", function(e) {
+      if (e.code !== "Space") return;
+      e.preventDefault();
+      
+      // Find visible, enabled MATCH button
+      var btn = document.querySelector(".match-btn:not([disabled])");
+      if (!btn) return;
+      
+      btn.classList.add("pressed");
+      btn.click();
+      setTimeout(function() { btn.classList.remove("pressed"); }, 150);
+    });
+
+    // ── Results ───────────────────────────────────────
+    function showResults() {
+      document.getElementById('header').style.display = 'none';
+      
+      var data = jsPsych.data.get().filter({ task: "nback" }).values();
+      var hits = 0, misses = 0, falseAlarms = 0, correctRejections = 0;
+      
+      data.forEach(function(d) {
+        var responded = d.response !== null;
+        if (d.is_target && responded) hits++;
+        else if (d.is_target && !responded) misses++;
+        else if (!d.is_target && responded) falseAlarms++;
+        else correctRejections++;
+      });
+      
+      var total = hits + misses + falseAlarms + correctRejections;
+      var accuracy = total > 0 ? Math.round(((hits + correctRejections) / total) * 100) : 0;
+      
+      var html = '<div class="results">';
+      html += '<h2>Your Results</h2>';
+      html += '<div class="score">' + accuracy + '%</div>';
+      html += '<div class="label">accuracy</div>';
+      html += '<div class="details">Hits: ' + hits + ' &nbsp;|&nbsp; Misses: ' + misses + ' &nbsp;|&nbsp; False alarms: ' + falseAlarms + '</div>';
+      html += '<div class="btn" id="retake-btn">Retake</div>';
+      html += '</div>';
+      
+      document.body.innerHTML = html;
+      
+      document.getElementById('retake-btn').addEventListener('click', function() {
+        location.reload();
+      });
+    }
+  </script>
+</body>
+</html>
