@@ -273,19 +273,17 @@
           on_load: function() {
             trialNum++;
             updateCounter();
+            window._startTime = performance.now();
             
             var circle = document.getElementById('stim-circle');
             if (circle) {
-              // Record start time for wait phase
-              window._waitStartTime = performance.now();
-              
               // Add click handler for premature tap detection
               var handler = function(e) {
                 e.preventDefault();
                 e.stopPropagation();
                 
-                // Calculate RT from wait start
-                var rt = Math.round(performance.now() - window._waitStartTime);
+                // Calculate RT from stimulus start
+                var rt = Math.round(performance.now() - window._startTime);
                 
                 // Record premature tap
                 jsPsych.finishTrial({ 
@@ -323,8 +321,7 @@
           stimulus_duration: STIM_DUR,
           data: { phase: isPractice ? 'practice' : 'test' },
           on_load: function() {
-            // Record start time for stimulus phase
-            window._stimStartTime = performance.now();
+            window._startTime = performance.now();
             
             var circle = document.getElementById('stim-circle');
             if (circle) {
@@ -334,7 +331,7 @@
                 e.stopPropagation();
                 
                 // Calculate RT from stimulus start
-                var rt = Math.round(performance.now() - window._stimStartTime);
+                var rt = Math.round(performance.now() - window._startTime);
                 
                 // Record valid response
                 jsPsych.finishTrial({ 
