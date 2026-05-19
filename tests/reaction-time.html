@@ -269,11 +269,13 @@
           stimulus: '<div id="stimulus-area"><div class="circle" id="stim-circle"></div></div>',
           choices: 'NO_KEYS',
           trial_duration: function() { return window._iti; },
+          response_ends_trial: false,
           data: { phase: 'wait' },
           on_load: function() {
             trialNum++;
             updateCounter();
             window._startTime = performance.now();
+            window._prematureClick = false;
             
             var circle = document.getElementById('stim-circle');
             if (circle) {
@@ -281,16 +283,7 @@
               var handler = function(e) {
                 e.preventDefault();
                 e.stopPropagation();
-                
-                // Calculate RT from stimulus start
-                var rt = Math.round(performance.now() - window._startTime);
-                
-                // Record premature tap
-                jsPsych.finishTrial({ 
-                  premature_tap: true, 
-                  rt: rt,
-                  phase: 'wait' 
-                });
+                window._prematureClick = true;
               };
               
               circle.addEventListener('pointerdown', handler);
@@ -309,6 +302,13 @@
                 circle.removeEventListener('click', window._currentClickHandler);
               }
               delete window._currentClickHandler;
+            }
+            
+            // If premature click occurred, mark the data
+            if (window._prematureClick) {
+              var rt = Math.round(performance.now() - window._startTime);
+              this.data.premature_tap = true;
+              this.data.rt = rt;
             }
           }
         });
