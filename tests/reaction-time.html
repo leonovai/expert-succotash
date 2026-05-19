@@ -82,6 +82,8 @@
       border-radius: 50%;
       background: #d0d0d0;
       transition: background 0.08s;
+      cursor: pointer;
+      user-select: none;
     }
 
     .circle.green { background: #4caf50; }
@@ -265,23 +267,51 @@
         timeline.push({
           type: jsPsychHtmlKeyboardResponse,
           stimulus: '<div id="stimulus-area"><div class="circle" id="stim-circle"></div></div>',
-          choices: 'any_key',
+          choices: 'NO_KEYS',
           trial_duration: function() { return window._iti; },
+          data: { phase: 'wait' },
           on_load: function() {
             trialNum++;
             updateCounter();
+            
             var circle = document.getElementById('stim-circle');
-            var handler = function(e) {
-              e.preventDefault();
-              e.stopPropagation();
-              // Record premature tap
-              jsPsych.data.get().last(1).push({ premature_tap: true });
-              circle.removeEventListener('pointerdown', handler);
-              circle.removeEventListener('click', handler);
-              jsPsych.finishTrial({ premature_tap: true, rt: null });
-            };
-            circle.addEventListener('pointerdown', handler);
-            circle.addEventListener('click', handler);
+            if (circle) {
+              // Record start time for wait phase
+              window._waitStartTime = performance.now();
+              
+              // Add click handler for premature tap detection
+              var handler = function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // Calculate RT from wait start
+                var rt = Math.round(performance.now() - window._waitStartTime);
+                
+                // Record premature tap
+                jsPsych.finishTrial({ 
+                  premature_tap: true, 
+                  rt: rt,
+                  phase: 'wait' 
+                });
+              };
+              
+              circle.addEventListener('pointerdown', handler);
+              circle.addEventListener('click', handler);
+              
+              // Store handler reference for cleanup
+              window._currentClickHandler = handler;
+            }
+          },
+          on_finish: function() {
+            // Clean up handler
+            if (window._currentClickHandler) {
+              var circle = document.getElementById('stim-circle');
+              if (circle) {
+                circle.removeEventListener('pointerdown', window._currentClickHandler);
+                circle.removeEventListener('click', window._currentClickHandler);
+              }
+              delete window._currentClickHandler;
+            }
           }
         });
 
@@ -289,9 +319,48 @@
         timeline.push({
           type: jsPsychHtmlKeyboardResponse,
           stimulus: '<div id="stimulus-area"><div class="circle green" id="stim-circle"></div></div>',
-          choices: 'any_key',
+          choices: 'NO_KEYS',
           stimulus_duration: STIM_DUR,
-          data: { phase: isPractice ? 'practice' : 'test' }
+          data: { phase: isPractice ? 'practice' : 'test' },
+          on_load: function() {
+            // Record start time for stimulus phase
+            window._stimStartTime = performance.now();
+            
+            var circle = document.getElementById('stim-circle');
+            if (circle) {
+              // Add click handler for valid response
+              var handler = function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // Calculate RT from stimulus start
+                var rt = Math.round(performance.now() - window._stimStartTime);
+                
+                // Record valid response
+                jsPsych.finishTrial({ 
+                  rt: rt,
+                  phase: isPractice ? 'practice' : 'test' 
+                });
+              };
+              
+              circle.addEventListener('pointerdown', handler);
+              circle.addEventListener('click', handler);
+              
+              // Store handler reference for cleanup
+              window._currentClickHandler = handler;
+            }
+          },
+          on_finish: function() {
+            // Clean up handler
+            if (window._currentClickHandler) {
+              var circle = document.getElementById('stim-circle');
+              if (circle) {
+                circle.removeEventListener('pointerdown', window._currentClickHandler);
+                circle.removeEventListener('click', window._currentClickHandler);
+              }
+              delete window._currentClickHandler;
+            }
+          }
         });
 
       })(i);
@@ -302,7 +371,18 @@
       type: jsPsychHtmlKeyboardResponse,
       stimulus: '<div class="text">Calculating results...</div>',
       choices: 'NO_KEYS',
-      trial_duration: null
+      trial_duration: null,
+      on_load: function() {
+        var btn = document.createElement('button');
+        btn.textContent = 'Next';
+        btn.style.cssText = 'margin-top:28px;padding:10px 36px;border:1px solid #ccc;border-radius:6px;background:#fff;color:#555;font-size:14px;cursor:pointer;';
+        btn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          showResults();
+        });
+        document.querySelector('.jspsych-content-wrapper').appendChild(btn);
+      }
     });
 
     jsPsych.run(timeline);
