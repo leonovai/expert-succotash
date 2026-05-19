@@ -293,7 +293,7 @@
               window._currentClickHandler = handler;
             }
           },
-          on_finish: function() {
+          on_finish: function(data) {
             // Clean up handler
             if (window._currentClickHandler) {
               var circle = document.getElementById('stim-circle');
@@ -307,8 +307,8 @@
             // If premature click occurred, mark the data
             if (window._prematureClick) {
               var rt = Math.round(performance.now() - window._startTime);
-              this.data.premature_tap = true;
-              this.data.rt = rt;
+              data.premature_tap = true;
+              data.rt = rt;
             }
           }
         });
