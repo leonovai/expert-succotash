@@ -191,6 +191,17 @@
 
     const timeline = [];
 
+    // Create persistent MATCH button outside of jsPsych trials
+    var matchBtn = document.createElement('button');
+    matchBtn.className = 'match-btn';
+    matchBtn.textContent = 'MATCH';
+    matchBtn.style.display = 'none';  // Hidden until trials start
+    matchBtn.style.position = 'fixed';
+    matchBtn.style.bottom = '100px';
+    matchBtn.style.left = '50%';
+    matchBtn.style.transform = 'translateX(-50%)';
+    document.body.appendChild(matchBtn);
+
     function generateSequence(n, length) {
       const seq = [];
       for (let i = 0; i < n; i++) {
@@ -244,46 +255,71 @@
     // ── Build trials ──────────────────────────────────
     for (let i = 0; i < TRIALS; i++) {
       timeline.push({
-        type: jsPsychHtmlButtonResponse,
+        type: jsPsychHtmlKeyboardResponse,
         stimulus: `<div class="letter-display">${sequence[i]}</div>`,
-        choices: ["MATCH"],
-        button_html: () => `<button class="match-btn" ${i < N ? 'disabled' : ''}>MATCH</button>`,
+        choices: 'NO_KEYS',
         trial_duration: 2000,
-        response_ends_trial: false,
         data: { task: "nback", is_target: targets[i], trial: i },
         on_load: function() {
           trialNum++;
           document.getElementById('cur').textContent = trialNum;
+          
+          // Show/hide MATCH button based on trial
+          matchBtn.style.display = i < N ? 'none' : 'block';
+          matchBtn.disabled = i < N;
+          
+          // Set up click handler for this trial
+          var handler = function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            jsPsych.finishTrial({ response: 'match', rt: Math.round(performance.now() - window._startTime) });
+          };
+          
+          matchBtn.onclick = handler;
+          window._currentHandler = handler;
+        },
+        on_finish: function() {
+          // Clean up handler
+          if (window._currentHandler) {
+            matchBtn.onclick = null;
+            delete window._currentHandler;
+          }
         }
       });
 
       // ITI
       timeline.push({
-        type: jsPsychHtmlButtonResponse,
+        type: jsPsychHtmlKeyboardResponse,
         stimulus: "",
-        choices: [],
+        choices: 'NO_KEYS',
         trial_duration: 400,
       });
     }
 
-    jsPsych.run(timeline);
-
-    // ── Spacebar support ───────────────────────────────
-    document.addEventListener("keydown", function(e) {
-      if (e.code !== "Space") return;
+    // Spacebar support for MATCH
+    var spaceHandler = function(e) {
+      if (e.code !== "Space" || matchBtn.disabled) return;
       e.preventDefault();
       
-      // Find visible, enabled MATCH button
-      var btn = document.querySelector(".match-btn:not([disabled])");
-      if (!btn) return;
-      
-      btn.classList.add("pressed");
-      btn.click();
-      setTimeout(function() { btn.classList.remove("pressed"); }, 150);
-    });
+      // Visual feedback
+      matchBtn.classList.add('pressed');
+      matchBtn.click();
+      setTimeout(function() { matchBtn.classList.remove('pressed'); }, 150);
+    };
+    
+    document.addEventListener("keydown", spaceHandler);
+    
+    jsPsych.run(timeline);
 
     // ── Results ───────────────────────────────────────
     function showResults() {
+      // Clean up spacebar handler
+      document.removeEventListener("keydown", spaceHandler);
+      // Remove MATCH button
+      if (matchBtn.parentNode) {
+        matchBtn.parentNode.removeChild(matchBtn);
+      }
+      
       document.getElementById('header').style.display = 'none';
       
       var data = jsPsych.data.get().filter({ task: "nback" }).values();
