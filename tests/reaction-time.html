@@ -319,6 +319,7 @@
           stimulus: '<div id="stimulus-area"><div class="circle green" id="stim-circle"></div></div>',
           choices: 'NO_KEYS',
           stimulus_duration: STIM_DUR,
+          trial_duration: STIM_DUR + 500,  // Allow 500ms buffer after stimulus disappears
           data: { phase: isPractice ? 'practice' : 'test' },
           on_load: function() {
             window._startTime = performance.now();
