@@ -229,7 +229,7 @@
 
     // ── Instructions ──────────────────────────────────
     timeline.push({
-      type: jsPsychHtmlButtonResponse,
+      type: jsPsychHtmlKeyboardResponse,
       stimulus: `
         <div style="font-family:sans-serif;text-align:center;font-size:1em;max-width:360px;margin:0 auto">
           <strong style="font-size:1.1em">2-Back Task</strong><br><br>
@@ -247,9 +247,21 @@
           </div>
           Spacebar also works as MATCH.<br><br>
           ${TRIALS} trials · ~2 minutes
-        </div>`,
-      choices: ["Start"],
-      button_html: () => `<button class="start-btn">Start</button>`,
+        </div>
+        <button id="start-btn" style="margin-top:28px;padding:14px 36px;background:#1a1a2e;color:white;border:none;border-radius:12px;font-size:1.2em;cursor:pointer">Start</button>
+      `,
+      choices: 'NO_KEYS',
+      trial_duration: null,
+      on_load: function() {
+        var btn = document.getElementById('start-btn');
+        if (btn) {
+          btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            jsPsych.finishTrial();
+          });
+        }
+      }
     });
 
     // ── Build trials ──────────────────────────────────
