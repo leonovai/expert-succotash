@@ -66,7 +66,7 @@
       justify-content: center;
     }
 
-    /* Match button - always visible, same size */
+    /* Match button - persistent, fixed position */
     .match-btn {
       font-size: 1.3em;
       padding: 18px 40px;
@@ -182,7 +182,12 @@
   <script>
     const N = 2;
     const LETTERS = "BCDFGHJKLMNPQRST".split("");
-    const TRIALS = 30;
+    const CONTROL_TRIALS = 5;  // Practice/warm-up (unscored)
+    const TEST_TRIALS = 30;    // Actual test (scored)
+    const TOTAL_TRIALS = CONTROL_TRIALS + TEST_TRIALS;
+    const LETTER_DURATION = 500;   // ms
+    const BLANK_DURATION = 2500;   // ms
+    const TRIAL_DURATION = LETTER_DURATION + BLANK_DURATION; // 3000ms total
 
     const jsPsych = initJsPsych({
       default_iti: 0,
@@ -221,11 +226,15 @@
       return seq;
     }
 
-    const sequence = generateSequence(N, TRIALS);
-    const targets = sequence.map((l, i) => i >= N && l === sequence[i - N]);
+    // Generate control sequence (random, unscored)
+    const controlSequence = generateSequence(N, CONTROL_TRIALS);
+
+    // Generate test sequence (scored)
+    const testSequence = generateSequence(N, TEST_TRIALS);
+    const targets = testSequence.map((l, i) => i >= N && l === testSequence[i - N]);
 
     let trialNum = 0;
-    document.getElementById('tot').textContent = TRIALS;
+    document.getElementById('tot').textContent = TOTAL_TRIALS;
 
     // ── Instructions ──────────────────────────────────
     timeline.push({
@@ -246,7 +255,7 @@
             For the first 2 letters there's nothing to compare.
           </div>
           Spacebar also works as MATCH.<br><br>
-          ${TRIALS} trials · ~2 minutes
+          ${CONTROL_TRIALS} practice + ${TEST_TRIALS} test · ~3 minutes
         </div>
         <button id="start-btn" style="margin-top:28px;padding:14px 36px;background:#1a1a2e;color:white;border:none;border-radius:12px;font-size:1.2em;cursor:pointer">Start</button>
       `,
@@ -264,47 +273,66 @@
       }
     });
 
-    // ── Build trials ──────────────────────────────────
-    for (let i = 0; i < TRIALS; i++) {
+    // ── Control Phase (Practice/Warm-up) ──────────────────
+    // 5 trials of random letters — unscored, just to get familiar
+    for (let i = 0; i < CONTROL_TRIALS; i++) {
       timeline.push({
         type: jsPsychHtmlKeyboardResponse,
-        stimulus: `<div class="letter-display">${sequence[i]}</div>`,
+        stimulus: `<div class="letter-display">${controlSequence[i]}</div>`,
         choices: 'NO_KEYS',
-        trial_duration: 2000,
-        data: { task: "nback", is_target: targets[i], trial: i },
+        stimulus_duration: LETTER_DURATION,
+        trial_duration: TRIAL_DURATION,
+        data: { phase: 'control', is_target: false },
         on_load: function() {
           trialNum++;
           document.getElementById('cur').textContent = trialNum;
-          
-          // Show/hide MATCH button based on trial
-          matchBtn.style.display = i < N ? 'none' : 'block';
+          matchBtn.style.display = i >= N ? 'block' : 'none';
           matchBtn.disabled = i < N;
-          
-          // Set up click handler for this trial
+
           var handler = function(e) {
             e.preventDefault();
             e.stopPropagation();
-            jsPsych.finishTrial({ response: 'match', rt: Math.round(performance.now() - window._startTime) });
+            jsPsych.finishTrial({ response: 'match' });
           };
-          
           matchBtn.onclick = handler;
-          window._currentHandler = handler;
         },
         on_finish: function() {
-          // Clean up handler
           if (window._currentHandler) {
             matchBtn.onclick = null;
             delete window._currentHandler;
           }
         }
       });
+    }
 
-      // ITI
+    // ── Test Phase (Actual Test) ────────────────────────
+    for (let i = 0; i < TEST_TRIALS; i++) {
       timeline.push({
         type: jsPsychHtmlKeyboardResponse,
-        stimulus: "",
+        stimulus: `<div class="letter-display">${testSequence[i]}</div>`,
         choices: 'NO_KEYS',
-        trial_duration: 400,
+        stimulus_duration: LETTER_DURATION,
+        trial_duration: TRIAL_DURATION,
+        data: { phase: 'test', is_target: targets[i], trial: i },
+        on_load: function() {
+          trialNum++;
+          document.getElementById('cur').textContent = trialNum;
+          matchBtn.style.display = i >= N ? 'block' : 'none';
+          matchBtn.disabled = i < N;
+
+          var handler = function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            jsPsych.finishTrial({ response: 'match', rt: Math.round(performance.now() - window._startTime) });
+          };
+          matchBtn.onclick = handler;
+        },
+        on_finish: function() {
+          if (window._currentHandler) {
+            matchBtn.onclick = null;
+            delete window._currentHandler;
+          }
+        }
       });
     }
 
@@ -312,15 +340,15 @@
     var spaceHandler = function(e) {
       if (e.code !== "Space" || matchBtn.disabled) return;
       e.preventDefault();
-      
+
       // Visual feedback
       matchBtn.classList.add('pressed');
       matchBtn.click();
       setTimeout(function() { matchBtn.classList.remove('pressed'); }, 150);
     };
-    
+
     document.addEventListener("keydown", spaceHandler);
-    
+
     jsPsych.run(timeline);
 
     // ── Results ───────────────────────────────────────
@@ -331,12 +359,12 @@
       if (matchBtn.parentNode) {
         matchBtn.parentNode.removeChild(matchBtn);
       }
-      
+
       document.getElementById('header').style.display = 'none';
-      
-      var data = jsPsych.data.get().filter({ task: "nback" }).values();
+
+      var data = jsPsych.data.get().filter({ phase: "test" }).values();
       var hits = 0, misses = 0, falseAlarms = 0, correctRejections = 0;
-      
+
       data.forEach(function(d) {
         var responded = d.response !== null;
         if (d.is_target && responded) hits++;
@@ -344,10 +372,10 @@
         else if (!d.is_target && responded) falseAlarms++;
         else correctRejections++;
       });
-      
+
       var total = hits + misses + falseAlarms + correctRejections;
       var accuracy = total > 0 ? Math.round(((hits + correctRejections) / total) * 100) : 0;
-      
+
       var html = '<div class="results">';
       html += '<h2>Your Results</h2>';
       html += '<div class="score">' + accuracy + '%</div>';
@@ -355,9 +383,9 @@
       html += '<div class="details">Hits: ' + hits + ' &nbsp;|&nbsp; Misses: ' + misses + ' &nbsp;|&nbsp; False alarms: ' + falseAlarms + '</div>';
       html += '<div class="btn" id="retake-btn">Retake</div>';
       html += '</div>';
-      
+
       document.body.innerHTML = html;
-      
+
       document.getElementById('retake-btn').addEventListener('click', function() {
         location.reload();
       });
