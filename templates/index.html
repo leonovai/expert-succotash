@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Cognitive Battery{% endblock %}
+{% block content %}
+  <h1>Dashboard</h1>
+  <section class="cards">
+    {% for key, info in test_registry.items() %}
+    <div class="card">
+      <h2>{{ info.title }}</h2>
+      <p>{{ info.blurb }}</p>
+      <div class="card-actions">
+        <a class="btn" href="/tests/{{ key }}.html">Start test</a>
+        <a class="btn ghost" href="/history/{{ key }}">History</a>
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  <section>
+    <h2>Recent results</h2>
+    {% if recent %}
+    <table class="results-table">
+      <thead><tr><th>Date</th><th>Test</th><th>Score</th></tr></thead>
+      <tbody>
+        {% for r in recent %}
+        <tr>
+          <td>{{ r.created_at }}</td>
+          <td>{{ test_registry.get(r.test, {}).get("title", r.test) }}</td>
+          <td>{{ r.score }} {{ test_registry.get(r.test, {}).get("unit", "") }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No results saved yet — run a test to get started.</p>
+    {% endif %}
+  </section>
+{% endblock %}

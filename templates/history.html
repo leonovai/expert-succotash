@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ info.title }} history — Cognitive Battery{% endblock %}
+{% block content %}
+  <nav class="crumbs"><a href="/">Dashboard</a> / <span>{{ info.title }}</span></nav>
+  <h1>{{ info.title }} history</h1>
+
+  <section class="stats">
+    <div class="stat"><div class="num">{{ stats.count }}</div><div class="lbl">sessions</div></div>
+    <div class="stat"><div class="num">{{ stats.latest if stats.latest is not none else '—' }}</div><div class="lbl">latest ({{ info.unit }})</div></div>
+    <div class="stat"><div class="num">{{ stats.best if stats.best is not none else '—' }}</div><div class="lbl">best ({{ info.unit }})</div></div>
+  </section>
+
+  {% if results %}
+  <section>
+    <h2>Score over time</h2>
+    <canvas id="scoreChart" height="110"></canvas>
+  </section>
+
+  <section>
+    <h2>Sessions</h2>
+    <table class="results-table">
+      <thead><tr><th>Date</th><th>Score</th></tr></thead>
+      <tbody>
+        {% for r in results %}
+        <tr><td>{{ r.created_at }}</td><td>{{ r.score }} {{ info.unit }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    const ordered = {{ results | tojson }}.slice().reverse(); // oldest first
+    const labels = ordered.map(r => r.created_at.slice(5, 16));
+    const data = ordered.map(r => r.score);
+    new Chart(document.getElementById('scoreChart'), {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: '{{ info.metric }} ({{ info.unit }})',
+          data: data,
+          borderColor: '#1a1a2e',
+          backgroundColor: 'rgba(26,26,46,0.08)',
+          fill: true,
+          tension: 0.2
+        }]
+      },
+      options: { scales: { y: { beginAtZero: {{ 'true' if not info.lower_is_better else 'false' }} } } }
+    });
+  </script>
+  {% else %}
+  <section>
+    <p class="muted">No results yet for this test.</p>
+  </section>
+  {% endif %}
+  <p><a class="btn ghost" href="/tests/{{ test }}.html">Take this test again</a></p>
+{% endblock %}
