@@ -11,6 +11,7 @@
   <script src="https://unpkg.com/jspsych@8.2.3"></script>
   <script src="https://unpkg.com/@jspsych/plugin-html-keyboard-response@2.1.0"></script>
   <link rel="stylesheet" href="https://unpkg.com/jspsych@8.2.3/css/jspsych.css" />
+  <script src="/static/api.js"></script>
 
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -80,6 +81,7 @@
     }
     .match-btn:active { background: #1a8a4a; transform: scale(0.98); }
     .match-btn.pressed { background: #1a8a4a; transform: scale(0.98); }
+    .match-btn.hidden { visibility: hidden; pointer-events: none; }
 
     /* Start button */
     .start-btn {
@@ -198,9 +200,9 @@
 
     // Create persistent MATCH button outside of jsPsych trials
     var matchBtn = document.createElement('button');
-    matchBtn.className = 'match-btn';
+    matchBtn.className = 'match-btn hidden';
     matchBtn.textContent = 'MATCH';
-    matchBtn.style.display = 'none';  // Hidden until trials start
+    matchBtn.disabled = true;
     matchBtn.style.position = 'fixed';
     matchBtn.style.bottom = '100px';
     matchBtn.style.left = '50%';
@@ -286,21 +288,19 @@
         on_load: function() {
           trialNum++;
           document.getElementById('cur').textContent = trialNum;
-          matchBtn.style.display = i >= N ? 'block' : 'none';
+          window._startTime = performance.now();
+          matchBtn.classList.toggle('hidden', i < N);
           matchBtn.disabled = i < N;
 
           var handler = function(e) {
             e.preventDefault();
             e.stopPropagation();
-            jsPsych.finishTrial({ response: 'match' });
+            jsPsych.finishTrial({ response: 'match', rt: Math.round(performance.now() - window._startTime) });
           };
           matchBtn.onclick = handler;
         },
         on_finish: function() {
-          if (window._currentHandler) {
-            matchBtn.onclick = null;
-            delete window._currentHandler;
-          }
+          // handler lifecycle is managed per-trial via matchBtn.onclick; nothing to clean up
         }
       });
     }
@@ -317,7 +317,8 @@
         on_load: function() {
           trialNum++;
           document.getElementById('cur').textContent = trialNum;
-          matchBtn.style.display = i >= N ? 'block' : 'none';
+          window._startTime = performance.now();
+          matchBtn.classList.toggle('hidden', i < N);
           matchBtn.disabled = i < N;
 
           var handler = function(e) {
@@ -328,10 +329,7 @@
           matchBtn.onclick = handler;
         },
         on_finish: function() {
-          if (window._currentHandler) {
-            matchBtn.onclick = null;
-            delete window._currentHandler;
-          }
+          // handler lifecycle is managed per-trial via matchBtn.onclick; nothing to clean up
         }
       });
     }
@@ -376,12 +374,20 @@
       var total = hits + misses + falseAlarms + correctRejections;
       var accuracy = total > 0 ? Math.round(((hits + correctRejections) / total) * 100) : 0;
 
+      saveResult('n-back', accuracy, {
+        n_back: N,
+        hits: hits, misses: misses,
+        false_alarms: falseAlarms, correct_rejections: correctRejections,
+        trials: total
+      });
+
       var html = '<div class="results">';
       html += '<h2>Your Results</h2>';
       html += '<div class="score">' + accuracy + '%</div>';
       html += '<div class="label">accuracy</div>';
       html += '<div class="details">Hits: ' + hits + ' &nbsp;|&nbsp; Misses: ' + misses + ' &nbsp;|&nbsp; False alarms: ' + falseAlarms + '</div>';
       html += '<div class="btn" id="retake-btn">Retake</div>';
+      html += ' <a class="btn" style="display:inline-block;margin-top:32px;padding:12px 36px;background:#1a1a2e;color:white;border:none;border-radius:8px;font-size:14px;text-decoration:none;cursor:pointer" href="/">Back to dashboard</a>';
       html += '</div>';
 
       document.body.innerHTML = html;
