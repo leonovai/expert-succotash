@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <title>Digit Span</title>
+
+  <script src="https://unpkg.com/jspsych@8.2.3"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-html-keyboard-response@2.1.0"></script>
+  <link rel="stylesheet" href="https://unpkg.com/jspsych@8.2.3/css/jspsych.css" />
+  <script src="/static/api.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f7f7f7;
+      color: #333;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #header {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      font-size: 13px;
+      color: #888;
+      background: #fff;
+      border-bottom: 1px solid #e8e8e8;
+      z-index: 1000;
+    }
+    #header .title { font-weight: 500; color: #555; }
+    #header .count { font-variant-numeric: tabular-nums; }
+    #header .count strong { color: #333; font-weight: 500; }
+
+    .jspsych-display-element {
+      display: flex !important;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100% !important;
+      height: 100% !important;
+      padding-top: 52px;
+    }
+    .jspsych-content-wrapper {
+      width: 100% !important;
+      max-width: 480px;
+      margin: 0 auto;
+      display: flex !important;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .digit {
+      font-size: 6em;
+      font-family: monospace;
+      text-align: center;
+      line-height: 1.2;
+      margin-top: 20px;
+    }
+
+    .start-btn {
+      font-size: 1.2em;
+      padding: 14px 36px;
+      background: #1a1a2e;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      margin-top: 28px;
+    }
+
+    .recall { text-align: center; }
+    .recall-label { font-size: 18px; color: #555; margin-bottom: 16px; }
+    .buffer {
+      min-height: 56px;
+      font-size: 2.6em;
+      font-family: monospace;
+      letter-spacing: 0.3em;
+      padding: 8px 16px;
+      background: #fff;
+      border: 2px dashed #ccc;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      color: #333;
+    }
+    .numpad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      max-width: 300px;
+      margin: 0 auto 14px;
+    }
+    .num {
+      font-size: 1.6em;
+      padding: 14px 0;
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .num:active { background: #f0f0f0; transform: scale(0.97); }
+    .numpad-actions { display: flex; gap: 10px; justify-content: center; }
+    .action {
+      font-size: 1.1em;
+      padding: 12px 28px;
+      border-radius: 10px;
+      border: 1px solid #ccc;
+      background: #fff;
+      color: #555;
+      cursor: pointer;
+    }
+    .action.primary { background: #1a1a2e; color: #fff; border-color: #1a1a2e; }
+
+    .results { text-align: center; padding: 40px 20px; }
+    .results h2 { font-size: 24px; font-weight: 600; margin-bottom: 24px; }
+    .results .score { font-size: 72px; font-weight: 700; color: #1a1a2e; margin: 16px 0; }
+    .results .label { font-size: 14px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+    .results .details { font-size: 14px; color: #666; margin: 12px auto; max-width: 420px; text-align: left; line-height: 1.8; }
+    .results .btn {
+      display: inline-block; margin-top: 32px; padding: 12px 36px;
+      background: #1a1a2e; color: white; border: none; border-radius: 8px;
+      font-size: 14px; cursor: pointer; text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="header">
+    <div class="title">Digit Span</div>
+    <div class="count"><strong id="cur">0</strong> / <span id="tot">–</span></div>
+  </div>
+
+  <script>
+    // ── Task parameters ────────────────────────────────
+    const START_LENGTH = 2;
+    const MAX_LENGTH = 9;
+    const DIGIT_MS = 1000;                 // 1 digit per second (spec)
+    const TRIALS_PER_LENGTH = 2;
+
+    // ── Sequence generation ────────────────────────────
+    // Digits 1-9, no immediate repeats (avoids the "2 2" confound).
+    function genSeq(len) {
+      const s = [];
+      while (s.length < len) {
+        const d = String(Math.floor(Math.random() * 9) + 1);
+        if (s[s.length - 1] !== d) s.push(d);
+      }
+      return s.join('');
+    }
+
+    // Two sequences per length, for lengths START_LENGTH..MAX_LENGTH.
+    // Pre-generated once so a session is fully determined up front.
+    const SEQUENCES = [];
+    const LENGTHS = [];
+    for (let len = START_LENGTH; len <= MAX_LENGTH; len++) {
+      for (let t = 0; t < TRIALS_PER_LENGTH; t++) {
+        SEQUENCES.push(genSeq(len));
+        LENGTHS.push(len);
+      }
+    }
+    const TOTAL_BLOCKS = SEQUENCES.length;
+
+    // ── Session state ──────────────────────────────────
+    const session = { stopped: false, span: 0, attempts: [] };
+
+    const jsPsych = initJsPsych({
+      default_iti: 0,
+      on_finish: function() { showResults(); }
+    });
+
+    const timeline = [];
+
+    // ── Instructions ───────────────────────────────────
+    timeline.push({
+      type: jsPsychHtmlKeyboardResponse,
+      stimulus: `
+        <div style="font-family:sans-serif;text-align:center;font-size:1em;max-width:360px;margin:0 auto">
+          <strong style="font-size:1.1em">Digit Span</strong><br><br>
+          You will see sequences of digits, one at a time.<br><br>
+          After each sequence, enter the digits <strong>in the same order</strong>
+          using the number pad or keyboard, then press <strong>Submit</strong>.<br><br>
+          You'll start with short sequences and progress to longer ones.
+          <button class="start-btn" id="start-btn">Start</button>
+        </div>`,
+      choices: 'NO_KEYS',
+      trial_duration: null,
+      on_load: function() {
+        var btn = document.getElementById('start-btn');
+        if (btn) {
+          btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            jsPsych.finishTrial();
+          });
+        }
+      }
+    });
+
+    // ── Recall trial factory ───────────────────────────
+    function recallTrial(seq, length) {
+      return {
+        type: jsPsychHtmlKeyboardResponse,
+        stimulus: `
+          <div class="recall">
+            <div class="recall-label">Enter the digits you saw, in order</div>
+            <div class="buffer" id="recall-buffer"></div>
+            <div class="numpad" id="numpad">
+              <button class="num" data-d="1">1</button><button class="num" data-d="2">2</button><button class="num" data-d="3">3</button>
+              <button class="num" data-d="4">4</button><button class="num" data-d="5">5</button><button class="num" data-d="6">6</button>
+              <button class="num" data-d="7">7</button><button class="num" data-d="8">8</button><button class="num" data-d="9">9</button>
+            </div>
+            <div class="numpad-actions">
+              <button class="action" id="clear-btn">Clear</button>
+              <button class="action primary" id="submit-btn">Submit</button>
+            </div>
+          </div>`,
+        choices: 'NO_KEYS',
+        trial_duration: null,
+        data: { phase: 'recall', length: length, seq: seq },
+        on_load: function() {
+          let buffer = '';
+          var bufEl = document.getElementById('recall-buffer');
+          var numpad = document.getElementById('numpad');
+          var clearBtn = document.getElementById('clear-btn');
+          var submitBtn = document.getElementById('submit-btn');
+
+          function refresh() { bufEl.textContent = buffer || '\u00A0'; }
+          refresh();
+
+          function appendKey(d) {
+            if (buffer.length < length) { buffer += d; refresh(); }
+          }
+          function submit() {
+            if (!buffer) return;
+            jsPsych.finishTrial({ response: buffer, correct: buffer === seq });
+          }
+          var keyHandler = function(e) {
+            if (e.key >= '1' && e.key <= '9') { e.preventDefault(); appendKey(e.key); }
+            else if (e.key === 'Backspace') { e.preventDefault(); buffer = buffer.slice(0, -1); refresh(); }
+            else if (e.key === 'Enter') { e.preventDefault(); submit(); }
+          };
+
+          document.addEventListener('keydown', keyHandler);
+          window._keyHandler = keyHandler;   // removed in on_finish — must NOT leak across trials
+
+          var numHandler = function(e) {
+            if (!e.target.dataset || !e.target.dataset.d) return;
+            e.preventDefault();
+            appendKey(e.target.dataset.d);
+          };
+          numpad.addEventListener('pointerdown', numHandler);
+          clearBtn.addEventListener('pointerdown', function(e) { e.preventDefault(); buffer = ''; refresh(); });
+          submitBtn.addEventListener('pointerdown', function(e) { e.preventDefault(); submit(); });
+        },
+        on_finish: function(data) {
+          document.removeEventListener('keydown', window._keyHandler);
+          delete window._keyHandler;
+
+          session.attempts.push({
+            length: length, digits: seq,
+            response: data.response, correct: data.correct
+          });
+          document.getElementById('cur').textContent = session.attempts.length;
+
+          if (data.correct) {
+            session.span = Math.max(session.span, length);
+          } else {
+            var fails = session.attempts.filter(function(a) { return a.length === length && !a.correct; }).length;
+            if (fails >= TRIALS_PER_LENGTH) {
+              session.stopped = true;   // stop rule: both trials at this length failed
+            }
+          }
+        }
+      };
+    }
+
+    // ── Trial blocks (one per recall attempt) ─────────
+    // Each block: digit presentation (1 s each) + recall.
+    // conditional_function = dynamic stop rule (spec): skipped once
+    // both trials at a length have failed.
+    const blocks = [];
+    for (let i = 0; i < TOTAL_BLOCKS; i++) {
+      (function(idx) {
+        const seq = SEQUENCES[idx];
+        const length = LENGTHS[idx];
+        const presentTrials = [];
+        for (let d = 0; d < seq.length; d++) {
+          presentTrials.push({
+            type: jsPsychHtmlKeyboardResponse,
+            stimulus: '<div class="digit">' + seq[d] + '</div>',
+            choices: 'NO_KEYS',
+            stimulus_duration: DIGIT_MS,
+            trial_duration: DIGIT_MS,
+            data: { phase: 'present', length: length, position: d }
+          });
+        }
+        blocks.push({
+          timeline: presentTrials.concat([recallTrial(seq, length)]),
+          conditional_function: function() { return !session.stopped; }
+        });
+      })(i);
+    }
+
+    timeline.push({ timeline: blocks });
+
+    // ── Done ───────────────────────────────────────────
+    timeline.push({
+      type: jsPsychHtmlKeyboardResponse,
+      stimulus: '<div class="recall-label">Calculating results…</div>',
+      choices: 'NO_KEYS',
+      trial_duration: 900
+    });
+
+    jsPsych.run(timeline);
+
+    // ── Results ────────────────────────────────────────
+    function showResults() {
+      document.getElementById('header').style.display = 'none';
+
+      var span = session.span;
+      saveResult('digit-span', span, { attempts: session.attempts });
+
+      var html = '<div class="results">';
+      html += '<h2>Your Results</h2>';
+      html += '<div class="score">' + (span > 0 ? span : '—') + '</div>';
+      html += '<div class="label">longest span (digits)</div>';
+      html += '<div class="details">';
+      session.attempts.forEach(function(a) {
+        html += (a.correct ? '✓' : '✗') + ' ' + a.length + ' digits: saw ' + a.digits +
+                ' · you entered ' + (a.response || '—') + '<br>';
+      });
+      html += '</div>';
+      html += '<div><a class="btn" id="retake-btn" href="javascript:location.reload()">Retake</a>';
+      html += ' <a class="btn" href="/">Back to dashboard</a></div>';
+      html += '</div>';
+
+      document.body.innerHTML = html;
+    }
+  </script>
+</body>
+</html>
