@@ -32,6 +32,17 @@ def test_post_nonfinite_score_422(client):
     assert r.status_code == 422
 
 
+def test_post_infinite_score_422(client):
+    # Infinity IS valid in Python's json module — this exercises math.isfinite
+    # in app/api.py directly (NaN never reaches it: json.loads rejects it).
+    r = client.post(
+        "/api/results",
+        content='{"test": "n-back", "score": Infinity}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert r.status_code == 422
+
+
 def test_post_missing_fields_422(client):
     assert client.post("/api/results", json={"score": 1.0}).status_code == 422
     assert client.post("/api/results", json={"test": "n-back"}).status_code == 422

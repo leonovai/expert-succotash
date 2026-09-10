@@ -172,6 +172,7 @@
       }
     }
     const TOTAL_BLOCKS = SEQUENCES.length;
+    document.getElementById('tot').textContent = TOTAL_BLOCKS;
 
     // ── Session state ──────────────────────────────────
     const session = { stopped: false, span: 0, attempts: [] };
@@ -291,6 +292,10 @@
     // Each block: digit presentation (1 s each) + recall.
     // conditional_function = dynamic stop rule (spec): skipped once
     // both trials at a length have failed.
+    // Each block is a TOP-LEVEL timeline node with its own conditional_function.
+    // (Top-level nodes are the canonical jsPsych pattern — conditional_function is
+    // evaluated when jsPsych is about to run that node's first trial, so the stop
+    // rule is checked exactly once per block, in order.)
     const blocks = [];
     for (let i = 0; i < TOTAL_BLOCKS; i++) {
       (function(idx) {
@@ -314,7 +319,7 @@
       })(i);
     }
 
-    timeline.push({ timeline: blocks });
+    timeline.push.apply(timeline, blocks);
 
     // ── Done ───────────────────────────────────────────
     timeline.push({

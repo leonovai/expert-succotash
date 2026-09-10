@@ -48,14 +48,6 @@ Detailed documentation for each test (construct, procedure, scoring, normative v
 
 ## TODO
 
-### Phase 1 — Fix existing tests
-- [ ] Reaction time: trial counter persistent during both grey and green phases
-- [ ] N-back: MATCH button always occupies same space (no layout shift), button press feedback
-- [ ] Digit span: Enter key reliable across devices
-- [ ] Stroop: blank ITI instead of fixation cross
-
-## TODO
-
 ### MVP (done) — results now persist
 - [x] FastAPI + SQLite backend (`app/` package), results saved from every test
 - [x] Dashboard with test cards + recent results; per-test history with Chart.js line chart
@@ -86,7 +78,7 @@ Detailed documentation for each test (construct, procedure, scoring, normative v
 - [ ] Spatial Span (Corsi Blocks)
 
 ### Phase 5 — Analytics
-- [ ] Per-test history page
+- [x] Per-test history page
 - [ ] Normative reference bands on charts
 - [ ] CSV export (`GET /api/results/export`)
 
