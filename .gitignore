@@ -1,1 +1,5 @@
 _ref_docs/
+data/
+__pycache__/
+.pytest_cache/
+.superpowers/
