@@ -12,6 +12,7 @@
   <script src="https://unpkg.com/@jspsych/plugin-html-keyboard-response@2.1.0"></script>
   <script src="https://unpkg.com/@jspsych/plugin-call-function@2.1.0"></script>
   <link rel="stylesheet" href="https://unpkg.com/jspsych@8.2.3/css/jspsych.css" />
+  <script src="/static/api.js"></script>
 
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -203,7 +204,7 @@
 
   <script>
     const PRACTICE = 5;
-    const TEST     = 5;
+    const TEST     = 20;
     const TOTAL    = PRACTICE + TEST;
     const MIN_ITI  = 1000;
     const MAX_ITI  = 3000;
@@ -276,39 +277,22 @@
             updateCounter();
             window._startTime = performance.now();
             window._prematureClick = false;
-            
-            var circle = document.getElementById('stim-circle');
-            if (circle) {
-              // Add click handler for premature tap detection
-              var handler = function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                window._prematureClick = true;
-              };
-              
-              circle.addEventListener('pointerdown', handler);
-              circle.addEventListener('click', handler);
-              
-              // Store handler reference for cleanup
-              window._currentClickHandler = handler;
-            }
+
+            var handler = function(e) {
+              e.preventDefault();
+              e.stopPropagation();
+              window._prematureClick = true;
+            };
+            document.addEventListener('pointerdown', handler);
+            window._prematureHandler = handler;
           },
           on_finish: function(data) {
-            // Clean up handler
-            if (window._currentClickHandler) {
-              var circle = document.getElementById('stim-circle');
-              if (circle) {
-                circle.removeEventListener('pointerdown', window._currentClickHandler);
-                circle.removeEventListener('click', window._currentClickHandler);
-              }
-              delete window._currentClickHandler;
+            if (window._prematureHandler) {
+              document.removeEventListener('pointerdown', window._prematureHandler);
+              delete window._prematureHandler;
             }
-            
-            // If premature click occurred, mark the data
             if (window._prematureClick) {
-              var rt = Math.round(performance.now() - window._startTime);
               data.premature_tap = true;
-              data.rt = rt;
             }
           }
         });
@@ -323,38 +307,24 @@
           data: { phase: isPractice ? 'practice' : 'test' },
           on_load: function() {
             window._startTime = performance.now();
-            
+
             var circle = document.getElementById('stim-circle');
             if (circle) {
-              // Add click handler for valid response
               var handler = function(e) {
                 e.preventDefault();
                 e.stopPropagation();
-                
-                // Calculate RT from stimulus start
                 var rt = Math.round(performance.now() - window._startTime);
-                
-                // Record valid response
-                jsPsych.finishTrial({ 
-                  rt: rt,
-                  phase: isPractice ? 'practice' : 'test' 
-                });
+                jsPsych.finishTrial({ rt: rt, phase: isPractice ? 'practice' : 'test' });
               };
-              
               circle.addEventListener('pointerdown', handler);
-              circle.addEventListener('click', handler);
-              
-              // Store handler reference for cleanup
               window._currentClickHandler = handler;
             }
           },
           on_finish: function() {
-            // Clean up handler
             if (window._currentClickHandler) {
               var circle = document.getElementById('stim-circle');
               if (circle) {
                 circle.removeEventListener('pointerdown', window._currentClickHandler);
-                circle.removeEventListener('click', window._currentClickHandler);
               }
               delete window._currentClickHandler;
             }
@@ -377,7 +347,7 @@
         btn.addEventListener('click', function(e) {
           e.preventDefault();
           e.stopPropagation();
-          showResults();
+          jsPsych.finishTrial();
         });
         document.querySelector('.jspsych-content-wrapper').appendChild(btn);
       }
@@ -437,6 +407,18 @@
 
       var lv = getLevel(med);
 
+      // Save result once (only with ≥1 valid test trial)
+      if (typeof window._savedResult === 'undefined' && med != null) {
+        window._savedResult = true;
+        saveResult('reaction-time', Math.round(med), {
+          n: testRTs.length, mean_ms: Math.round(mn),
+          sd_ms: s != null ? Math.round(s) : null,
+          cv: cv != null ? Math.round(cv * 10) / 10 : null,
+          premature: premature,
+          rts: testRTs
+        });
+      }
+
       var html = '<div class="results">';
       html += '<h2>Your Results</h2>';
       html += '<div class="value">' + (med != null ? Math.round(med) : '—') + '</div>';
@@ -453,6 +435,7 @@
       }
 
       html += '<div class="btn" id="retake-btn">Retake</div>';
+      html += ' <a class="btn" style="text-decoration:none" href="/">Back to dashboard</a>';
       html += '</div>';
 
       document.body.innerHTML = html;
